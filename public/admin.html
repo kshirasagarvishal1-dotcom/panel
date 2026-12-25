@@ -1,0 +1,135 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<title>KAKU Admin</title>
+<style>
+:root { --bg:#0a0a0f; --fg:#eaeaf2; --dim:#7a7a8c; --acc:#7c3aed; --card:#14141f; --ok:#22c55e; --bad:#ef4444; }
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-monospace,monospace;background:var(--bg);color:var(--fg);min-height:100vh}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}
+h1{font-size:18px;margin:0 0 16px}
+input{width:100%;background:#0d0d16;border:1px solid #2a2a3a;color:var(--fg);padding:11px;border-radius:8px;margin-bottom:10px;font-family:inherit}
+button{background:var(--acc);color:#fff;border:0;padding:11px 16px;border-radius:8px;font-family:inherit;font-weight:600;cursor:pointer}
+.card{background:var(--card);border:1px solid #22222e;border-radius:12px;padding:16px;margin-bottom:14px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:8px;text-align:left;border-bottom:1px solid #1c1c2a}
+th{color:var(--dim);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+.tab{display:flex;gap:8px;margin-bottom:14px}
+.tab button{background:#1e1e2e;padding:8px 14px;font-size:12px}
+.tab button.on{background:var(--acc)}
+.hidden{display:none}
+.err{color:var(--bad);font-size:12px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="login">
+    <h1>kaku admin</h1>
+    <div class="card" style="max-width:360px">
+      <input id="u" placeholder="username"/>
+      <input id="p" type="password" placeholder="password"/>
+      <button id="loginBtn">login</button>
+      <div id="err" class="err"></div>
+    </div>
+  </div>
+
+  <div id="panel" class="hidden">
+    <h1>kaku admin</h1>
+    <div class="tab">
+      <button data-tab="users" class="on">users</button>
+      <button data-tab="firebases">firebases</button>
+      <button data-tab="activity">activity</button>
+    </div>
+    <div class="card">
+      <div id="usersTab"></div>
+      <div id="firebasesTab" class="hidden"></div>
+      <div id="activityTab" class="hidden"></div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+let TOKEN = localStorage.getItem('kaku_admin_token');
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { ...opts, headers: { 'authorization': 'Bearer ' + TOKEN, 'content-type':'application/json' } });
+  return r.json();
+}
+
+$('#loginBtn').onclick = async () => {
+  $('#err').textContent = '';
+  const r = await fetch('/api/admin/login', {
+    method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({ username: $('#u').value, password: $('#p').value })
+  });
+  const j = await r.json();
+  if (!r.ok) { $('#err').textContent = j.error || 'failed'; return; }
+  TOKEN = j.token;
+  localStorage.setItem('kaku_admin_token', TOKEN);
+  boot();
+};
+
+function boot() {
+  if (!TOKEN) return;
+  $('#login').classList.add('hidden');
+  $('#panel').classList.remove('hidden');
+  loadUsers();
+}
+
+document.querySelectorAll('.tab button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tab button').forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    ['usersTab','firebasesTab','activityTab'].forEach(x => $('#'+x).classList.add('hidden'));
+    $('#' + b.dataset.tab + 'Tab').classList.remove('hidden');
+    if (b.dataset.tab === 'users') loadUsers();
+    if (b.dataset.tab === 'firebases') loadFirebases();
+    if (b.dataset.tab === 'activity') loadActivity();
+  };
+});
+
+async function loadUsers() {
+  const j = await api('/api/admin/users');
+  const rows = j.users || [];
+  $('#usersTab').innerHTML = `
+    <table><thead><tr><th>ID</th><th>tg_id</th><th>username</th><th>name</th><th>fb count</th><th>joined</th><th>last seen</th></tr></thead>
+    <tbody>${rows.map(u => `<tr>
+      <td>${u.id}</td><td>${u.tg_id}</td><td>@${u.tg_username||'—'}</td>
+      <td>${u.first_name||'—'}</td><td>${u.fb_count}</td>
+      <td>${new Date(u.created_at*1000).toLocaleString()}</td>
+      <td>${new Date(u.last_seen*1000).toLocaleString()}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+async function loadFirebases() {
+  const j = await api('/api/admin/firebases');
+  const rows = j.firebases || [];
+  $('#firebasesTab').innerHTML = `
+    <table><thead><tr><th>ID</th><th>user</th><th>url</th><th>added</th></tr></thead>
+    <tbody>${rows.map(f => `<tr>
+      <td>${f.id}</td>
+      <td>@${f.tg_username||f.tg_id}</td>
+      <td style="word-break:break-all">${f.url}</td>
+      <td>${new Date(f.added_at*1000).toLocaleString()}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+async function loadActivity() {
+  const j = await api('/api/admin/activity');
+  const rows = j.activity || [];
+  $('#activityTab').innerHTML = `
+    <table><thead><tr><th>at</th><th>user</th><th>action</th><th>detail</th><th>ip</th></tr></thead>
+    <tbody>${rows.map(a => `<tr>
+      <td>${new Date(a.at*1000).toLocaleString()}</td>
+      <td>@${a.tg_username||'—'}</td>
+      <td>${a.action}</td>
+      <td style="word-break:break-all">${a.detail||'—'}</td>
+      <td>${a.ip||'—'}</td>
+    </tr>`).join('')}</tbody></table>`;
+}
+
+boot();
+</script>
+</body>
+</html>

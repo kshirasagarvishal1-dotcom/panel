@@ -2,16 +2,6 @@ name = "kaku-sms"
 main = "src/index.js"
 compatibility_date = "2025-01-01"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "kaku_sms"
-database_id = "REPLACE_AFTER_CREATE"
-
-[vars]
-BOT_USERNAME = "YourBotUsername"
-CHANNEL_ID = "-1001234567890"
-CHANNEL_INVITE = "https://t.me/yourchannel"
-
-[[routes]]
-pattern = "kaku-sms.yourdomain.workers.dev"
-custom_domain = true
+[assets]
+directory = "./demo"
+binding = "ASSETS"
